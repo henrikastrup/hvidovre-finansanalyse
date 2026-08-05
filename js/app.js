@@ -196,8 +196,18 @@ function rowMap(prefix,rowName){
   const s=getSection(prefix); if(!s) return null;
   return s.rows[rowName]||null;
 }
-// serie som array langs MODEL.years (eller angivet år-liste)
-function series(prefix,rowName,years=MODEL.years){
+/* Visnings-filter: slå overslagsår (år > basisår) til/fra i visningen.
+   MODEL.years er altid det fulde sæt; viewYears() er det viste udsnit. */
+const VIEW={ showForecast:true };
+function viewYears(){
+  return VIEW.showForecast ? MODEL.years
+    : MODEL.years.filter(y=>Number(y)<=Number(MODEL.baseYear));
+}
+function viewEnd(){ const v=viewYears(); return v[v.length-1]; }
+function forecastYears(){ return MODEL.years.filter(y=>Number(y)>Number(MODEL.baseYear)); }
+
+// serie som array langs det viste år-udsnit (eller angivet år-liste)
+function series(prefix,rowName,years=viewYears()){
   const m=rowMap(prefix,rowName);
   if(!m){ MODEL.warnings.push(`Række "${rowName}" mangler i "${prefix}…"`); return years.map(()=>null); }
   return years.map(y=>m[y]??null);
@@ -212,7 +222,7 @@ function indexSeries(arr,years,base=MODEL.baseYear){
 }
 
 /* Befolkning i aldersbånd (kommunens egen prognose), summeret pr. år */
-function ownBandSeries(band,years=MODEL.years){
+function ownBandSeries(band,years=viewYears()){
   if(!MODEL.hasNybyggeri) return years.map(()=>null);
   const [lo,hi]=band.ages;
   return years.map(y=>{
@@ -221,25 +231,27 @@ function ownBandSeries(band,years=MODEL.years){
     return any?s:null;
   });
 }
-function ownTotalSeries(years=MODEL.years){
+function ownTotalSeries(years=viewYears()){
   if(!MODEL.hasNybyggeri) return years.map(()=>null);
   return years.map(y=>MODEL.pop.total[y]??null);
 }
 
 /* Provenutab-dekomponering (altid på DST-befolkning) ------------------------ */
 function decompose(){
-  const y=MODEL.years, base=MODEL.baseYear;
-  const IH=series(SEC.beskatning,'Indkomstskat',y);
-  const IL=series(SEC.bloktilskudLand,'Indkomstskat',y);
-  const P =series(SEC.popHv,'Samlet antal indbyggere',y);
-  const PL=series(SEC.popLand,'Samlet antal indbyggere',y);
-  const bi=y.indexOf(base);
+  // basisværdier hentes altid fra det fulde år-sæt; output følger det viste udsnit
+  const yAll=MODEL.years, base=MODEL.baseYear;
+  const IH=series(SEC.beskatning,'Indkomstskat',yAll);
+  const IL=series(SEC.bloktilskudLand,'Indkomstskat',yAll);
+  const P =series(SEC.popHv,'Samlet antal indbyggere',yAll);
+  const PL=series(SEC.popLand,'Samlet antal indbyggere',yAll);
+  const bi=yAll.indexOf(base);
   const IHb=IH[bi], ILb=IL[bi], Pb=P[bi], PLb=PL[bi];
   const rb=IHb/Pb, rLb=ILb/PLb;
   const out=[];
-  y.forEach((yr,i)=>{
+  viewYears().forEach(yr=>{
     if(Number(yr)<=Number(base)) return;
-    if([IH[i],IL[i],P[i],PL[i]].some(v=>v==null)) return;
+    const i=yAll.indexOf(yr);
+    if(i<0 || [IH[i],IL[i],P[i],PL[i]].some(v=>v==null)) return;
     const C = IHb*(IL[i]/ILb);
     const A = (P[i]/Pb)/(PL[i]/PLb);
     const r = IH[i]/P[i], rL=IL[i]/PL[i];
@@ -371,7 +383,7 @@ const drawQueue=[];
 /* ---- Overblik --------------------------------------------------------------*/
 function P_overblik(){
   const p=panel('overblik');
-  const y=MODEL.years, base=MODEL.baseYear, end=MODEL.yEnd;
+  const y=viewYears(), base=MODEL.baseYear, end=viewEnd();
 
   const ihIdx=indexSeries(series(SEC.beskatning,'Indkomstskat'),y);
   const ilIdx=indexSeries(series(SEC.bloktilskudLand,'Indkomstskat'),y);
@@ -414,9 +426,13 @@ function P_overblik(){
   kpis.appendChild(kpi('Beskatningsgrundlag '+end,
     bgEnd!=null?pct(bgEnd):'–', 'pct. af landsgennemsnit','neutral'));
   // total = C - IH: positiv = mindre-provenu (shortfall), negativ = merprovenu
-  const akkSign = akk>0?'relativt mindre-provenu':'relativt merprovenu';
-  kpis.appendChild(kpi('Akkumuleret afvigelse '+(dec[0]?dec[0].year:'')+'–'+end,
-    mio(Math.abs(akk)), `${akkSign} ift. landsudvikling (DST) · faste ${base}-priser`,'accent'));
+  if(dec.length){
+    const akkSign = akk>0?'relativt mindre-provenu':'relativt merprovenu';
+    kpis.appendChild(kpi('Akkumuleret afvigelse '+dec[0].year+'–'+dec[dec.length-1].year,
+      mio(Math.abs(akk)), `${akkSign} ift. landsudvikling (DST) · faste ${base}-priser`,'accent'));
+  } else {
+    kpis.appendChild(kpi('Akkumuleret afvigelse','—','Slå overslagsår til for provenutab-analysen','accent'));
+  }
   card.appendChild(kpis);
 
   if(!MODEL.hasNybyggeri){
@@ -437,13 +453,13 @@ function callout(title,body,kind='info'){
 
 /* ---- 1A Indkomstskat, indekseret ------------------------------------------*/
 function P_1A(){
-  const p=panel('p1a'); const y=MODEL.years, base=MODEL.baseYear, end=MODEL.yEnd;
+  const p=panel('p1a'); const y=viewYears(), base=MODEL.baseYear, end=viewEnd();
   const ih=series(SEC.beskatning,'Indkomstskat'), il=series(SEC.bloktilskudLand,'Indkomstskat');
   const ihI=indexSeries(ih,y), ilI=indexSeries(il,y);
   const c=el('div','card');
   c.appendChild(el('h3',null,'A · Indkomstskat, indekseret ('+base+' = 100)'));
-  c.appendChild(el('p','lead',`Hvidovres indkomstskat sammenholdt med landsudviklingen i faste ${base}-priser. `+
-    `2021–2026 er realiseret, ${base} er beregnet budgetår, ${nextYear(base)}–${end} er fremskrivning.`));
+  const fcNote = VIEW.showForecast ? ` ${nextYear(base)}–${MODEL.yEnd} er fremskrivning.` : ' Overslagsårene er skjult i visningen.';
+  c.appendChild(el('p','lead',`Hvidovres indkomstskat sammenholdt med landsudviklingen i faste ${base}-priser. ${MODEL.yStart}–${Number(base)-1} er realiseret, ${base} er beregnet budgetår.${fcNote}`));
   const dir=overUnder(ihI[y.indexOf(end)], ilI[y.indexOf(end)]);
   c.appendChild(el('div','prose',`<p>I ${end} står Hvidovre-indekset på <strong>${idx(ihI[y.indexOf(end)])}</strong>
     mod <strong>${idx(ilI[y.indexOf(end)])}</strong> for landet — Hvidovre ligger dermed <strong>${dir}</strong>
@@ -469,7 +485,7 @@ const nextYear=(y)=>String(Number(y)+1);
 
 /* ---- 1B Beskatningsgrundlag pct af landsgns -------------------------------*/
 function P_1B(){
-  const p=panel('p1b'); const y=MODEL.years, end=MODEL.yEnd, start=MODEL.yStart;
+  const p=panel('p1b'); const y=viewYears(), end=viewEnd(), start=MODEL.yStart;
   const bg=series(SEC.beregnSkat,'Beskatningsgrundlag, pct. af landsgennemsnit');
   const c=el('div','card');
   c.appendChild(el('h3',null,'B · Beskatningsgrundlag, pct. af landsgennemsnit'));
@@ -489,7 +505,7 @@ function P_1B(){
 
 /* ---- 1C Beregnede skatteindtægter pr. indbygger ---------------------------*/
 function P_1C(){
-  const p=panel('p1c'); const y=MODEL.years, end=MODEL.yEnd;
+  const p=panel('p1c'); const y=viewYears(), end=viewEnd();
   const hv=series(SEC.beregnSkat,'Beregnede skatteindtægter pr. indbygger');
   const la=series(SEC.beregnSkat,'Landsgennemsnittet pr. indbygger');
   const c=el('div','card');
@@ -519,7 +535,7 @@ function P_1D(){ return optionalPanel('p1d','D · Udskrivningsgrundlag (indekser
 
 /* ---- 2A Folketal, indekseret (scenarie) -----------------------------------*/
 function P_2A(){
-  const p=panel('p2a'); const y=MODEL.years, base=MODEL.baseYear, end=MODEL.yEnd;
+  const p=panel('p2a'); const y=viewYears(), base=MODEL.baseYear, end=viewEnd();
   const hvDst=series(SEC.popHv,'Samlet antal indbyggere');
   const land=series(SEC.popLand,'Samlet antal indbyggere');
   const hvOwn=ownTotalSeries(y);
@@ -551,7 +567,7 @@ function P_2A(){
 
 /* ---- 2B Vækst pr. aldersgruppe --------------------------------------------*/
 function P_2B(){
-  const p=panel('p2b'); const base=MODEL.baseYear, end=MODEL.yEnd, y=MODEL.years;
+  const p=panel('p2b'); const base=MODEL.baseYear, end=viewEnd(), y=viewYears();
   const useOwn=SCENARIO==='nybyggeri' && MODEL.hasNybyggeri;
   // vækst base->end i pct pr. bånd
   const hvGrow=[], landGrow=[];
@@ -610,6 +626,12 @@ function P_3(){
   const dec=decompose();
   const c=el('div','card');
   c.appendChild(el('h3',null,'Dekomponering af relativt provenu ift. landsudviklingen'));
+  if(!dec.length){
+    c.appendChild(el('p','lead','Denne analyse vedrører overslagsårene.'));
+    c.appendChild(callout('Overslagsår er slået fra',
+      `Provenutab-dekomponeringen sammenligner overslagsårene (${forecastYears().join(', ')||'ingen i CSV'}) med basisåret ${base}. Slå »Overslagsår« til i toppen for at se den.`,'info'));
+    p.appendChild(c); return p;
+  }
   const last=dec[dec.length-1];
   const akk=dec.reduce((s,d)=>s+d.total,0);
   const akkHead=dec.reduce((s,d)=>s+d.headcount,0);
@@ -658,7 +680,7 @@ function P_3(){
 
 /* ---- 4A Finansieringssammensætning ----------------------------------------*/
 function P_4A(){
-  const p=panel('p4a'); const y=MODEL.years, base=MODEL.baseYear, end=MODEL.yEnd, start=MODEL.yStart;
+  const p=panel('p4a'); const y=viewYears(), base=MODEL.baseYear, end=viewEnd(), start=MODEL.yStart;
   const besk=series(SEC.finGrundlag,'Samlet beskatning andel af finansieringsgrundlag');
   const tilsk=series(SEC.finGrundlag,'Samlet tilskud og udligning andel af finansieringsgrundlag');
   const c=el('div','card');
@@ -684,7 +706,7 @@ function P_4A(){
 
 /* ---- 4B Beskatningskomponenter --------------------------------------------*/
 function P_4B(){
-  const p=panel('p4b'); const y=MODEL.years, end=MODEL.yEnd;
+  const p=panel('p4b'); const y=viewYears(), end=viewEnd();
   const comps=[
     ['Indkomstskat',CFG.color.blaa],
     ['Grundskyld',CFG.color.accent],
@@ -711,7 +733,7 @@ function P_4B(){
 
 /* ---- 4C Skatteudligning & samlet tilskud/udligning ------------------------*/
 function P_4C(){
-  const p=panel('p4c'); const y=MODEL.years, base=MODEL.baseYear, end=MODEL.yEnd;
+  const p=panel('p4c'); const y=viewYears(), base=MODEL.baseYear, end=viewEnd();
   const su=series(SEC.skatteudligning,'Samlet skatteudligning');
   const tu=series(SEC.tilskudSamlet,'Samlede tilskud og udligning');
   const c=el('div','card');
@@ -745,7 +767,7 @@ function P_4D(){ return optionalPanel('p4d','D · Indkomst pr. person, Hvidovre 
 
 /* ---- 4E Ekstra brede serier -----------------------------------------------*/
 function P_4E(){
-  const p=panel('p4e'); const y=MODEL.years, base=MODEL.baseYear, end=MODEL.yEnd;
+  const p=panel('p4e'); const y=viewYears(), base=MODEL.baseYear, end=viewEnd();
   const finG=series(SEC.finGrundlag,'Samlede finansiering');
   const udg=series(SEC.udgiftsbehov,'Samlet udgiftsbehov');
   const skat=series(SEC.beregnSkat,'Beregnede skatteindtægter');
@@ -866,6 +888,21 @@ function initScenarioUI(){
   }
 }
 
+/* Overslagsår-toggle */
+function initForecastUI(){
+  const btn=document.getElementById('forecastToggle');
+  const lbl=document.getElementById('forecastLabel');
+  const fy=forecastYears();
+  if(!fy.length){ btn.disabled=true; btn.classList.remove('active'); btn.setAttribute('aria-pressed','false'); lbl.textContent='Ingen overslagsår'; return; }
+  lbl.textContent=`Overslagsår ${fy[0]}–${fy[fy.length-1].slice(2)}`;
+  btn.addEventListener('click',()=>{
+    VIEW.showForecast=!VIEW.showForecast;
+    btn.classList.toggle('active',VIEW.showForecast);
+    btn.setAttribute('aria-pressed',String(VIEW.showForecast));
+    buildPanels();
+  });
+}
+
 /* Sidebar (mobil) */
 function openSidebar(){ document.getElementById('sidebar').classList.add('open');
   document.getElementById('scrim').hidden=false; document.getElementById('menuToggle').setAttribute('aria-expanded','true'); }
@@ -900,6 +937,7 @@ async function boot(){
       MODEL.optional[f]=await tryFetch(f);
     }
     initScenarioUI();
+    initForecastUI();
     // topbar meta
     document.getElementById('sourceNote').innerHTML=`Dataproces-udtræk<br>${MODEL.dato} · ${MODEL.priceLabel}`;
     document.getElementById('priceBadge').textContent=MODEL.priceLabel;

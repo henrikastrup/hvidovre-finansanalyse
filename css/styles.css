@@ -61,6 +61,17 @@ a{color:var(--hv-blaa)}
 .scn-btn.active{background:#fff;color:var(--hv-blaa)}
 .scn-btn.active[data-scenario="nybyggeri"]{background:var(--accent);color:#3a2000}
 .scn-btn:disabled{opacity:.45;cursor:not-allowed}
+.view-toggle{
+  display:inline-flex;align-items:center;gap:7px;cursor:pointer;white-space:nowrap;
+  font-family:var(--sans);font-size:12px;font-weight:600;padding:6px 12px;border-radius:20px;
+  border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:rgba(255,255,255,.85);
+  transition:all .16s;
+}
+.view-toggle:hover{border-color:#fff;color:#fff}
+.view-toggle .vt-dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.45);flex:0 0 auto;transition:background .16s}
+.view-toggle.active{background:#fff;border-color:#fff;color:var(--hv-blaa)}
+.view-toggle.active .vt-dot{background:var(--accent)}
+.view-toggle:disabled{opacity:.4;cursor:not-allowed}
 .scenario-badge{
   font-size:11px;font-weight:600;letter-spacing:.04em;padding:6px 12px;border-radius:20px;white-space:nowrap;
 }
