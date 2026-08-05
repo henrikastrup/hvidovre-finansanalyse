@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="da">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hvidovre — Finansanalyse</title>
+  <meta name="description" content="Interaktivt analyse-dashboard for Hvidovre Kommunes finansieringsgrundlag. Alle tal læses direkte fra CSV i faste 2027-priser." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Topbar -->
+  <header class="topbar" role="banner">
+    <button id="menuToggle" class="menu-toggle" aria-label="Vis/skjul menu" aria-expanded="false" aria-controls="sidebar">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="topbar-title">
+      <span class="topbar-kicker">Hvidovre Kommune · Center for Økonomi</span>
+      <h1>Hvidovre — <em>Finansanalyse</em></h1>
+    </div>
+    <div class="topbar-right">
+      <div class="scenario" role="group" aria-label="Vælg befolkningsscenarie">
+        <span class="scenario-label">Scenarie</span>
+        <div class="scenario-switch">
+          <button id="scnDst" class="scn-btn active" aria-pressed="true" data-scenario="dst">DST-prognose</button>
+          <button id="scnNyb" class="scn-btn" aria-pressed="false" data-scenario="nybyggeri">Kommunens egen prognose</button>
+        </div>
+      </div>
+      <div id="scenarioBadge" class="scenario-badge scn-dst">DST-prognose</div>
+      <div id="sourceNote" class="source-note" title="Datakilde og udtræksdato"></div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <!-- Sidebar -->
+    <nav id="sidebar" class="sidebar" aria-label="Analyseemner">
+      <div id="navTree" class="nav-tree"><!-- built by JS --></div>
+      <div class="sidebar-foot">
+        <div id="priceBadge" class="price-badge">Faste priser</div>
+        <p class="sidebar-foot-note">Alle tal læses direkte fra CSV ved indlæsning. CSV er eneste sandhedskilde.</p>
+      </div>
+    </nav>
+    <div id="scrim" class="scrim" hidden></div>
+
+    <!-- Main -->
+    <main id="main" class="main" role="main">
+      <div id="status" class="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <span id="statusMsg">Indlæser data …</span>
+      </div>
+      <div id="panels" class="panels"><!-- built by JS --></div>
+      <footer class="page-foot">
+        <span id="footMeta"></span>
+      </footer>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
